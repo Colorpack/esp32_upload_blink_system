@@ -1,0 +1,98 @@
+#include <WiFi.h>
+#include <WebServer.h>
+
+// 🔧 เปลี่ยนค่าให้ตรงกับ Wi-Fi
+const char* WIFI_SSID = "Colorpack_2.4g";
+const char* WIFI_PASSWORD = "Bu999999";
+
+// 🔐 Token สำหรับความปลอดภัย
+const char* TOKEN = "tokenB";
+
+// 💡 GPIO ที่ควบคุมไฟ
+const int LED_PIN = 2;
+
+// 🌐 Web Server บนพอร์ต 80
+WebServer server(80);
+
+// 🌍 ตั้งค่า Fixed IP (ต้องอยู่ในวง LAN เดียวกันกับเราเตอร์)
+IPAddress local_IP(192, 168, 1, 41);      // ⚠️ เปลี่ยนตามต้องการ
+IPAddress gateway(192, 168, 1, 1);
+IPAddress subnet(255, 255, 255, 0);
+IPAddress primaryDNS(8, 8, 8, 8);         // optional
+IPAddress secondaryDNS(8, 8, 4, 4);       // optional
+
+// 👉 ฟังก์ชันเมื่อมีคนเรียก /blink
+void handleBlink() {
+  Serial.println("[blink] Request received");
+
+  if (!server.hasArg("token")) {
+    Serial.println("[blink] No token!");
+    server.send(400, "application/json", "{\"ok\":false,\"error\":\"missing token\"}");
+    return;
+  }
+
+  String incomingToken = server.arg("token");
+  Serial.print("[blink] Incoming token: ");
+  Serial.println(incomingToken);
+
+  if (incomingToken != TOKEN) {
+    Serial.println("[blink] Invalid token!");
+    server.send(401, "application/json", "{\"ok\":false,\"error\":\"unauthorized\"}");
+    return;
+  }
+
+  int duration = server.arg("duration").toInt();
+  if (duration <= 0) duration = 30;
+
+  Serial.printf("[blink] Token OK. Blinking for %d seconds\n", duration);
+
+  server.send(200, "application/json", "{\"ok\":true,\"msg\":\"blinking\"}");
+
+  for (int i = 0; i < 5; i++) {
+    digitalWrite(LED_PIN, HIGH);
+    delay(300);
+    digitalWrite(LED_PIN, LOW);
+    delay(300);
+  }
+
+  Serial.println("[blink] Done blinking.");
+}
+
+void setup() {
+  pinMode(LED_PIN, OUTPUT);
+  digitalWrite(LED_PIN, LOW);
+
+  Serial.begin(115200);
+  delay(100);
+
+  Serial.println();
+  Serial.println("Connecting to WiFi...");
+
+  // ⚙️ ตั้งค่า Fixed IP ก่อนเริ่มเชื่อมต่อ
+  if (!WiFi.config(local_IP, gateway, subnet, primaryDNS, secondaryDNS)) {
+    Serial.println("⚠️ Failed to configure static IP");
+  }
+
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+  // 🔁 รอจนกว่าจะเชื่อมต่อ Wi-Fi ได้
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+
+  // ✅ แสดง IP บน Serial Monitor
+  Serial.println();
+  Serial.println("WiFi connected!");
+  Serial.print("IP Address: ");
+  Serial.println(WiFi.localIP());
+
+  // ✳️ เริ่ม Web Server
+  server.on("/blink", handleBlink);
+  server.begin();
+  Serial.println("HTTP server started");
+}
+
+void loop() {
+  server.handleClient();
+}
